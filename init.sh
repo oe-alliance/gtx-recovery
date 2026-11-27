@@ -28,12 +28,17 @@ hostname gtx-recovery
 ) >/run/hdmi.log 2>&1 &
 echo "GTX Recovery | Linux $(uname -r) | gtx-recovery status"
 (
-    modprobe meson-ir && modprobe ir-nec-decoder || exit 1
+    modprobe meson-ir || exit 1
     for n in $(seq 1 50); do
-        [ -d /sys/class/rc/rc0 ] && break
+        for event in /sys/class/rc/rc*/input*/event*; do
+            [ -c "/dev/input/${event##*/}" ] || continue
+            [ "$(cat "${event%/*}/name")" = meson-ir ] || continue
+            exec /usr/sbin/gtx-ir-keymap "$event"
+        done
         sleep .1
     done
-    /usr/bin/ir-keytable -s rc0 -c -p nec -w /etc/rc_keymaps/gtxcombo.toml
+    echo "Timed out waiting for the meson-ir input device" >&2
+    exit 1
 ) >/run/ir.log 2>&1 &
 (
     while :; do /usr/bin/gtx-recovery menu; sleep 2; done

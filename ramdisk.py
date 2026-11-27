@@ -68,7 +68,7 @@ class Ramdisk:
 			self.entries[name] = (S_IFREG | 0o755, script.read())
 
 	def recovery(self):
-		for name in ("usr/bin/python3.14", "usr/bin/ir-keytable", "bin/kmod", "usr/sbin/mkfs.vfat", "etc/rc_keymaps/gtxcombo.toml", "etc/ssl/certs/ca-certificates.crt", "usr/sbin/gtx-hdmimode", "usr/lib/libgtx-recovery-ui.so"):
+		for name in ("usr/bin/python3.14", "usr/bin/ir-keytable", "bin/kmod", "usr/sbin/mkfs.vfat", "etc/rc_keymaps/gtxcombo.toml", "etc/ssl/certs/ca-certificates.crt", "usr/sbin/gtx-hdmimode", "usr/sbin/gtx-ir-keymap", "usr/lib/libgtx-recovery-ui.so"):
 			self.install(name)
 		self.entries["sbin/mkfs.vfat"] = (S_IFLNK | 0o777, b"/usr/sbin/mkfs.vfat")
 		with open(join(dirname(__file__), "python-runtime.list"), encoding="ascii") as listing:
