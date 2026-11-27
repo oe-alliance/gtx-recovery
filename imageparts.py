@@ -29,7 +29,7 @@ def kernelImage(image, tree, slot):
 		raise ValueError("Expected the deployed ARM64 Image")
 	with open("kernel.gz", "wb") as target:
 		target.write(compress(kernel, compresslevel=9, mtime=0))
-	boot = bootImage(readFile("kernel.gz"), readFile(slot), b"fbcon=map:9 gtx.slotinit=1 kernelpolicy=slot1")
+	boot = bootImage(readFile("kernel.gz"), readFile(slot), b"fbcon=map:9 gtx.slotinit=1")
 	with open("kernel.bin", "wb") as target:
 		target.write(RawKernel.buildImage(boot, readFile(tree)))
 
