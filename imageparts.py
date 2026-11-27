@@ -8,7 +8,7 @@ from struct import pack
 from sys import argv
 from bootenv import EMMC_BOOT, USB_BOOT
 from bootimage import bootImage
-from emmcinstall import imageExtents, partitionTables
+from emmcinstall import imageDigest, imageExtents, partitionTables
 from ramdisk import archive
 from rawkernel import RawKernel
 
@@ -45,19 +45,25 @@ def recoveryImage(base, directory, plan):
 	# The kernel unpacks successive four-byte-aligned newc archives in order.
 	ram = compress(decompress(readFile(base)) + archive(extras), compresslevel=9, mtime=0)
 	image = bootImage(kernel, ram, b"fbcon=map:9")
-	if len(image) > 24 * 1024 ** 2:
-		raise ValueError("ORM exceeds the GTX recovery boot area")
+	# The smallest released ORM filesystem is the 36 MiB third USB partition.
+	if len(image) > 32 * 1024 ** 2:
+		raise ValueError("ORM leaves insufficient space for the GTX USB recovery assets")
 	with open(join(directory, "recovery.img"), "wb") as target:
 		target.write(image)
 
 
 def installPlan(disk, install, output):
 	plan = {"size": getsize(disk), "sha256": checksum(disk), "parts": {}}
-	for name, _, count in imageExtents(plan):
-		path = {"bootoptions": "startup.fat", "logo": "board/logo.img", "recovery": "internal-orm.fat", "linuxkernel": "kernel.bin", "rootfs": "internal.ext4"}[name]
-		if getsize(path) != count * 512:
-			raise ValueError(f"{name} has the wrong partition size")
-		plan["parts"][name] = checksum(path)
+	parts = {"bootoptions": "startup.fat", "logo": "board/logo.img", "recovery": "internal-orm.fat", "linuxkernel": "kernel.bin", "rootfs": "internal.ext4"}
+	with open(disk, "rb") as source:
+		for name, start, count in imageExtents(plan):
+			path = parts[name]
+			if getsize(path) != count * 512:
+				raise ValueError(f"{name} has the wrong partition size")
+			digest = imageDigest(source, start * 512, count * 512)
+			if digest != checksum(path):
+				raise ValueError(f"The {name} partition does not match the installation payload")
+			plan["parts"][name] = digest
 	plan["head"] = readFile(join(install, "gpt-head.bin")).hex()
 	plan["tail"] = readFile(join(install, "gpt-tail.bin")).hex()
 	plan["env"] = readFile(join(install, "env.txt")).decode("ascii")
