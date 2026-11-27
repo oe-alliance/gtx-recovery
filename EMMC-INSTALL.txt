@@ -1,0 +1,65 @@
+GTMedia GTX Combo C21
+Install openATV in internal storage
+
+1. Extract recovery.img from the recovery ZIP. Write
+   recovery.img with Rufus to a USB drive of at least 1 GB for installation.
+   For installation and a full Android backup on one drive, use 64 GB or more.
+   Select the drive by its capacity.
+   Rufus erases that USB drive. Copy any existing GTX-Factory folder to
+   your PC before using Rufus again.
+   If you need to enable USB boot, leave the stick in the PC, open
+   START-HERE.html on GTXRESCUE and follow the illustrated setup guide.
+   If USB boot is already enabled, safely eject the stick and go to step 2.
+
+2. With the receiver off, insert the recovery drive into the white USB port
+   and switch on. To keep a full Android backup, choose Back up eMMC.
+   Allow at least 31.32 GB free for the backup. You can connect a second
+   USB drive to the blue port. Under Restore backup, select the saved backup
+   and choose Verify only.
+
+3. Open Install Enigma2 and choose Check for an image, then Download image ZIP.
+   ORM downloads the openATV ZIP into memory and reads the IMG in
+   blocks. There is no need to unpack it or connect a second drive.
+   For an offline installation, copy the matching openATV eMMC image ZIP
+   to the top directory of GTXRESCUE after using Rufus, or to a USB data
+   partition. Choose Use eMMC image on USB and select the ZIP. A matching
+   unpacked IMG on a USB data partition also works.
+
+   For a first installation over Android, choose the complete GTX disk IMG
+   or the ZIP containing it. Keep the published filename.
+   If Enigma2 is already installed internally, you can also select a GTX
+   flash or image-backup ZIP containing kernel.bin and rootfs.tar.bz2.
+   Choose the internal slot to replace and confirm. Only slot 1 updates
+   the kernel shared by all eight slots.
+
+4. ORM checks the selected image and the receiver. The confirmation screen
+   opens with Cancel selected. Erase Android and install Enigma2 deletes
+   Android and its apps, settings and files from internal storage.
+   After confirmation, ORM saves the live reserved, env, cri_data, param,
+   rsv and tee areas to the GTXRESCUE FAT partition. Allow 144 MiB plus
+   space for the directory and manifest per receiver. ORM remounts the FAT
+   and checks every file against the SHA-256 from this receiver before
+   writing to eMMC. Leave the receiver powered on until Enigma2 installed
+   appears.
+
+5. Choose Power, then Power off. Remove the USB drives and turn the receiver
+   on again. Choose openATV 8.0.1 (slot 1) if the boot menu appears.
+   During the first internal startup, openATV grows the 800 MiB ext4
+   filesystem to fill the approximately 28 GiB shared by all eight slots.
+   ORM shows USB boot locked on and Multiboot locked on. If an internal
+   image fails, you can start the recovery stick or choose another slot.
+   If either setting was already off, you can enable it in ORM.
+
+The emergency copies stay in GTX-Factory/<eMMC-CID>/ on the recovery drive.
+The CID identifies the physical eMMC even on receivers of the same model.
+Each snapshot lists sector offsets, sizes, checksums and the bootloader
+serial number when available. Further installations keep earlier copies.
+The separate Back up eMMC function also saves Android and both boot areas.
+
+First hardware trial
+
+Use the development receiver with UART. Start serial logging before power-on.
+Keep its verified backup on a separate drive. The installer checks the two
+C21 hardware bootloader copies and leaves them in place. The primary GPT
+overlaps the third loader copy at the start of the eMMC main area. UART
+access to the U-Boot prompt depends on the receiver reaching U-Boot.

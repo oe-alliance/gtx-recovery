@@ -1,0 +1,17 @@
+label: gpt
+unit: sectors
+sector-size: 512
+
+# GTMedia GTX Combo, C21. Rootfs uses the remaining sectors on this receiver.
+# The primary GPT overlaps the main-area loader at LBA 1. The installer verifies
+# boot0 and boot1 first.
+start=8192, size=65536, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="bootoptions"
+start=73728, size=131072, type=L, name="reserved"
+start=1286144, size=16384, type=L, name="env"
+start=1318912, size=16384, type=L, name="logo"
+start=1482752, size=16384, type=L, name="cri_data"
+start=1515520, size=32768, type=L, name="param"
+start=1732608, size=65536, type=L, name="tee"
+start=1966080, size=131072, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="recovery"
+start=2162688, size=131072, type=L, name="linuxkernel"
+start=2293760, type=L, name="rootfs"
