@@ -112,17 +112,18 @@ def openInstallSource(path, expectedSize):
 			raise ValueError("The image ZIP is damaged or incomplete.") from error
 
 
-def rescueImageUrl(progress):
-	progress("Reading the GTX rescue image link")
-	urlList = "https://raw.githubusercontent.com/oe-alliance/bootmenu/master/gtxcombo/usbimage" if exists("/etc/gtx-usb-system-image") else RESCUE_LIST
+def rescueImageUrl(progress, urlList=None):
+	progress("Reading the receiver image link")
+	if urlList is None:
+		urlList = "https://raw.githubusercontent.com/oe-alliance/bootmenu/master/gtxcombo/usbimage" if exists("/etc/gtx-usb-system-image") else RESCUE_LIST
 	with urlopen(urlList, timeout=20) as source:
 		entry = source.read(4097)
 	if len(entry) > 4096:
-		raise ValueError("The GTX rescue entry is too long.")
+		raise ValueError("The download entry is too long.")
 	url = entry.decode("utf-8-sig").strip()
 	address = urlsplit(url)
 	if not url or any(x.isspace() for x in url) or address.scheme not in ("https", "http", "ftp") or not address.hostname:
-		raise ValueError("The GTX rescue entry must contain one download URL.")
+		raise ValueError("The download entry must contain one download URL.")
 	return url
 
 

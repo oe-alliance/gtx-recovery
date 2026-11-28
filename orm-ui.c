@@ -5,6 +5,11 @@
 #define API __attribute__((visibility("default")))
 
 static struct ui_context display;
+#ifdef GT_COMBO_C20
+static const char *const sections[] = {"Back up eMMC", "Restore backup", "Prepare SD storage", "System information", "Power", "SD boot order", "Install Enigma2", "Multiboot"};
+static const char *const icons[] = {UI_ICON_BACKUP, UI_ICON_RESET, UI_ICON_BACKUP, UI_ICON_REPORT, UI_ICON_RESTART, UI_ICON_SLOT, UI_ICON_FLASH, UI_ICON_SLOT};
+#define RECEIVER_NAME "GTMedia GT Combo C20"
+#else
 static const char *const sections[] = {
 	"Back up eMMC", "Restore backup", "Install Enigma2", "USB boot",
 	"Prepare USB drive", "System information", "Multiboot", "Power"
@@ -13,6 +18,8 @@ static const char *const icons[] = {
 	UI_ICON_BACKUP, UI_ICON_RESET, UI_ICON_FLASH, UI_ICON_SLOT,
 	UI_ICON_BACKUP, UI_ICON_REPORT, UI_ICON_SLOT, UI_ICON_RESTART
 };
+#define RECEIVER_NAME "GTMedia GTX Combo"
+#endif
 static const char keys[] = "UP-DOWN: Navigate   OK: Select   BACK: Return";
 
 API int gtxOpen(void)
@@ -33,7 +40,7 @@ API void gtxHomeTitle(int section, const char *title, const char *description)
 {
 	ui_sidebar_select(&display, section, 1);
 	ui_preview(&display, &(struct ui_card_page){
-		.title = title, .body = description, .info = "GTMedia GTX Combo",
+		.title = title, .body = description, .info = RECEIVER_NAME,
 		.footer = keys
 	});
 }

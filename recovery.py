@@ -387,6 +387,9 @@ class RecoveryMenu:
 		except (OSError, ValueError, CalledProcessError) as error:
 			print(str(error), flush=True)
 			self.choose("Prepare USB drive", ["Continue"], str(error))
+		self.showMenu()
+
+	def showMenu(self):
 		while True:
 			self.section = self.choose("", (), home=True)
 			try:

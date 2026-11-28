@@ -141,10 +141,12 @@ def checkInstallImage(path, progress):
 	return plan
 
 
-def writeInstallImage(image, disk, plan, before, after, progress):
+def writeInstallImage(image, disk, plan, before, after, progress, preserveLogo=False):
 	sizeBytes = disk.seek(0, 2)
 	head, tail = partitionTables(plan, sizeBytes)
 	for name, sector, sectors in imageExtents(plan):
+		if preserveLogo and name == "logo":
+			continue
 		start, size = sector * 512, sectors * 512
 		expected = plan["parts"][name]
 		if imageDigest(image, start, size, disk, lambda percent: progress(f"Writing {name}   {percent}%")) != expected:
@@ -170,10 +172,10 @@ def writeInstallImage(image, disk, plan, before, after, progress):
 			raise OSError(f"Read-back failed for {label}.")
 
 
-def saveFactoryData(medium, cid, env, progress):
-	directory = join(medium, "GTX-Factory", cid)
+def saveFactoryData(medium, cid, env, progress, folder="GTX-Factory"):
+	directory = join(medium, folder, cid)
 	if realpath(directory) != directory:
-		raise ValueError("Invalid factory backup directory on the USB drive.")
+		raise ValueError("Invalid factory backup directory on the recovery medium.")
 	makedirs(directory, exist_ok=True)
 	manifest = {"format": 1, "cid": cid, "regions": {}}
 	serial = decodeEnv(env).get(b"serial#", b"")
@@ -188,7 +190,7 @@ def saveFactoryData(medium, cid, env, progress):
 			path = join(directory, filename)
 			if not exists(path):
 				if disk_usage(medium).free < size + 65536:
-					raise ValueError("The USB boot partition needs more free space for this receiver's factory backup. Keep existing backups.")
+					raise ValueError("The recovery boot partition needs more free space for this receiver's factory backup. Keep existing backups.")
 				target = NamedTemporaryFile(dir=directory, suffix=".partial", delete=False)
 				try:
 					with target:
@@ -219,12 +221,12 @@ def saveFactoryData(medium, cid, env, progress):
 	return manifestName, record
 
 
-def verifyFactoryData(medium, cid, snapshot, before, after, progress):
+def verifyFactoryData(medium, cid, snapshot, before, after, progress, folder="GTX-Factory"):
 	name, expected = snapshot
-	directory = join(medium, "GTX-Factory", cid)
+	directory = join(medium, folder, cid)
 	with open(plain(join(directory, name)), "rb") as source:
 		if source.read(len(expected) + 1) != expected:
-			raise ValueError("The factory backup manifest on USB differs from this receiver.")
+			raise ValueError("The factory backup manifest differs from this receiver.")
 		source.seek(0)
 		manifest = load(source)
 	if manifest["cid"] != cid or name != f"snapshot-{sha256(expected).hexdigest()}.json":

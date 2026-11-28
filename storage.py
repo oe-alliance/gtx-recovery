@@ -133,14 +133,18 @@ def copyBytes(source, target, size, advance=None):
 def saveBackup(medium, progress):
 	cid = targetBoard()
 	sizes = blockSizes()
+	return writeBackup(medium, progress, cid, sizes, {name: join("/dev", name) for name in sizes}, "gtx-backups", "GTX")
+
+
+def writeBackup(medium, progress, cid, sizes, devices, folder, prefix, metadata=None):
 	required = backupSpace(sizes)
 	if disk_usage(medium).free < required:
 		raise ValueError(f"The backup needs {required:,} bytes of free space.")
-	base = join(medium, "gtx-backups")
+	base = join(medium, folder)
 	if islink(base):
 		raise ValueError("Invalid backup directory.")
 	makedirs(base, exist_ok=True)
-	final = join(base, datetime.now().strftime("GTX-%Y%m%d-%H%M%S"))
+	final = join(base, f"{prefix}-{datetime.now():%Y%m%d-%H%M%S}")
 	if exists(final):
 		raise ValueError("A backup with this name already exists.")
 	work = final + ".partial"
@@ -163,7 +167,7 @@ def saveBackup(medium, progress):
 
 	for name, size in sizes.items():
 		hashes = []
-		with open(join("/dev", name), "rb") as source:
+		with open(devices[name], "rb") as source:
 			for index, offset in enumerate(range(0, size, CHUNK)):
 				path = join(work, f"{name}.{index:03d}")
 				partSize = min(size - offset, CHUNK)
@@ -180,11 +184,11 @@ def saveBackup(medium, progress):
 				phaseStart = done
 				report()
 				if digest(path, advance=advance) != value:
-					raise OSError("USB read-back verification failed.")
+					raise OSError("Backup read-back verification failed.")
 				hashes.append(value)
 		parts[name] = hashes
 	with open(join(work, "backup.json"), "x", encoding="ascii") as target:
-		dump({"format": 1, "cid": cid, "parts": parts, "sizes": sizes}, target)
+		dump({**(metadata or {}), "format": 1, "cid": cid, "parts": parts, "sizes": sizes}, target)
 		target.flush()
 		fsync(target.fileno())
 	rename(work, final)
@@ -192,8 +196,9 @@ def saveBackup(medium, progress):
 	return basename(final)
 
 
-def backupSources(directory, cid):
-	sizes = blockSizes()
+def backupSources(directory, cid, sizes=None):
+	if sizes is None:
+		sizes = blockSizes()
 	# The earlier Windows backup consists of three raw files plus the measured CID.
 	if not exists(join(directory, "backup.json")):
 		identity = textFile(plain(join(directory, "emmc-identitaet-vor-externem-start.txt"))).splitlines()
@@ -223,6 +228,11 @@ def verifyBackup(directory, progress, bootAreas=None):
 		if bootAreas not in ((BOOT_AREAS[0],), (BOOT_AREAS[1],), BOOT_AREAS):
 			raise ValueError("Select boot0, boot1 or both hardware boot areas.")
 		files = {name: files[name] for name in bootAreas}
+	verifyBackupFiles(files, progress)
+	return files
+
+
+def verifyBackupFiles(files, progress):
 	for segments in files.values():
 		for path, length, value in segments:
 			with open(plain(path), "rb") as source:
@@ -231,7 +241,6 @@ def verifyBackup(directory, progress, bootAreas=None):
 			progress(f"Checking {basename(path)}")
 			if digest(path) != value:
 				raise ValueError("Backup verification failed.")
-	return files
 
 
 def compareBootAreas(directory, progress):
@@ -259,14 +268,19 @@ def restoreBackup(directory, progress, bootAreas=None):
 	if bootAreas is not None:
 		if any(not hasFactoryLoader(files[name][0][0]) for name in bootAreas):
 			raise ValueError("The selected backup does not contain the recognised GTX factory bootloader.")
+	devices = {name: join("/dev", name) for name in ("mmcblk0", *BOOT_AREAS)}
+	restoreVerifiedDevices(files, devices, "mmcblk0", progress, hasFactoryLoader if bootAreas else None)
+
+
+def restoreVerifiedDevices(files, devices, mainArea, progress, loaderCheck=None):
 	for name, segments in files.items():
-		device = join("/dev", name)
-		force = join("/sys/class/block", name, "force_ro") if name != "mmcblk0" else None
+		device = devices[name]
+		force = join("/sys/class/block", basename(device), "force_ro") if name != mainArea else None
 		if force and digest(device) == segments[0][2]:
 			progress(f"{name} already matches the backup")
 			continue
-		if bootAreas is not None and not any(hasFactoryLoader(join("/dev", other)) for other in ("mmcblk0", *BOOT_AREAS) if other != name):
-			raise ValueError("No second intact GTX factory loader was found. The boot area was left untouched.")
+		if loaderCheck and not any(loaderCheck(path) for other, path in devices.items() if other != name):
+			raise ValueError("Could not verify a second intact factory bootloader.")
 		previous = textFile(force) if force else None
 		try:
 			if force:

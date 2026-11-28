@@ -23,9 +23,11 @@ case "$1" in
         ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up || exit 1
         set -- $router
         [ -z "$1" ] || ip route replace default via "$1" dev "$interface" || exit 1
-        : > /etc/resolv.conf.new
-        for server in $dns; do printf 'nameserver %s\n' "$server" >> /etc/resolv.conf.new; done
-        mv /etc/resolv.conf.new /etc/resolv.conf
+        # On the C20 read-only root, /etc/resolv.conf points into /run.
+        resolver=$(readlink -f /etc/resolv.conf) || exit 1
+        : > "$resolver.new" || exit 1
+        for server in $dns; do printf 'nameserver %s\n' "$server" >> "$resolver.new"; done
+        mv "$resolver.new" "$resolver" || exit 1
         printf '%s %s\n' "$interface" "$ip" > "$state/lease"
         peers="${ntpsrv:-time.cloudflare.com}"
         if [ -s "$state/ntp.pid" ] && kill -0 "$(cat "$state/ntp.pid")" 2>/dev/null; then
@@ -42,12 +44,15 @@ case "$1" in
         ip link set lo up
         while :; do
             for path in /sys/class/net/eth*; do
-                [ -d "$path" ] || continue
-                case "$(readlink -f "$path/device")" in */usb[0-9]*/*) ;; *) continue ;; esac
+                [ -e "$path/device" ] || continue
+                case "${2:-gtx-recovery}:$(readlink -f "$path/device")" in
+                    gtcombo-recovery:*|*:*/usb[0-9]*/*) ;;
+                    *) continue ;;
+                esac
                 nic=${path##*/}
                 ip link set "$nic" up || continue
                 [ "$(cat "$path/carrier" 2>/dev/null)" = 1 ] || continue
-                /bin/busybox udhcpc -f -i "$nic" -O ntpsrv -s /sbin/gtx-rescue-network -x hostname:gtx-recovery
+                /bin/busybox udhcpc -f -i "$nic" -O ntpsrv -s /sbin/gtx-rescue-network -x "hostname:${2:-gtx-recovery}"
                 break
             done
             sleep 2

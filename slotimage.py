@@ -18,20 +18,21 @@ KERNEL_DEVICE = "/dev/mmcblk0p9"
 SLOTS = range(1, 9)
 
 
-def slotMembers(archive):
+def slotMembers(archive, model="gtxcombo"):
+	receiver = "C20" if model == "gtcombo" else "GTX"
 	files = [x.filename for x in archive.infolist() if not x.is_dir()]
 	if len(files) == 1 and files[0].lower().endswith(".img"):
 		return None
 	payload = sorted(x for x in files if basename(x) in ("kernel.bin", "rootfs.tar.bz2"))
-	for prefix in ("gtxcombo/", ""):
+	for prefix in (f"{model}/", ""):
 		kernel, root = (f"{prefix}kernel.bin", f"{prefix}rootfs.tar.bz2")
 		if payload == [kernel, root]:
 			for name in (kernel, root):
 				entry = archive.getinfo(name)
 				if not entry.file_size or entry.flag_bits & 1 or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
-					raise ValueError("Choose an unencrypted GTX flash ZIP with complete kernel and root filesystem files.")
+					raise ValueError(f"Choose an unencrypted {receiver} flash ZIP with complete kernel and root filesystem files.")
 			return kernel, root
-	raise ValueError("Choose a GTX disk IMG or a GTX ZIP containing kernel.bin and rootfs.tar.bz2.")
+	raise ValueError(f"Choose a {receiver} disk IMG or a {receiver} ZIP containing kernel.bin and rootfs.tar.bz2.")
 
 
 def isSlotImage(path):
@@ -58,8 +59,8 @@ def slotLayout():
 
 
 @contextmanager
-def slotMount(writable=False):
-	directory = mkdtemp(dir="/mnt", prefix="orm-slots-")
+def slotMount(writable=False, parent="/mnt"):
+	directory = mkdtemp(dir=parent, prefix="orm-slots-")
 	try:
 		options = "rw,nodev,nosuid,noexec" if writable else "ro,noload,nodev,nosuid,noexec"
 		run(("/bin/busybox", "mount", "-t", "ext4", "-o", options, ROOT_DEVICE, directory), check=True)
@@ -78,21 +79,21 @@ def internalSlots():
 		return [x for x in SLOTS if isdir(join(directory, f"linuxrootfs{x}")) and not islink(join(directory, f"linuxrootfs{x}"))]
 
 
-def readKernel(archive, name):
+def readKernel(archive, name, compatible=b"gtmedia,gtx-combo"):
 	if archive.getinfo(name).file_size != RawKernel.SIZE:
-		raise ValueError("The ZIP does not contain a complete GTX raw kernel.")
+		raise ValueError("The ZIP does not contain a complete raw kernel.")
 	kernel = archive.read(name)
 	RawKernel.checkBoot(kernel)
 	tree = kernel[RawKernel.DTB_OFFSET:]
 	size = unpack_from(">I", tree, 4)[0]
-	if tree[:4] != bytes.fromhex("d00dfeed") or not 40 <= size <= len(tree) or b"gtmedia,gtx-combo\0" not in tree[:size]:
-		raise ValueError("The kernel has no matching GTX device tree.")
+	if tree[:4] != bytes.fromhex("d00dfeed") or not 40 <= size <= len(tree) or compatible + b"\0" not in tree[:size]:
+		raise ValueError("The kernel has no matching receiver device tree.")
 	return kernel
 
 
-def extractRoot(source, directory):
+def extractRoot(source, directory, model="gtxcombo"):
 	# Run in a separate process. Absolute links in an OE rootfs resolve inside the new slot.
-	with ZipFile(source) as archive, archive.open(slotMembers(archive)[1]) as member, BZ2File(member) as data:
+	with ZipFile(source) as archive, archive.open(slotMembers(archive, model)[1]) as member, BZ2File(member) as data:
 		modulePath.clear()  # Never import Python modules from the restored image.
 		chroot(directory)
 		chdir("/")
@@ -113,9 +114,9 @@ def extractRoot(source, directory):
 		while data.read(1024 * 1024):
 			pass  # Finish checking the compressed stream and ZIP CRC.
 		with open("/usr/lib/enigma.info", encoding="utf-8") as info:
-			gtx = any(x.rstrip() in ("machinebuild='gtxcombo'", 'machinebuild="gtxcombo"', "machinebuild=gtxcombo") for x in info)
-		if not gtx or not isfile("/usr/bin/enigma2") or not isfile("/sbin/init") or not stat("/usr/bin/enigma2").st_mode & 0o111:
-			raise ValueError("The root filesystem is not a bootable GTX Enigma2 image.")
+			matches = any(x.rstrip() in (f"machinebuild='{model}'", f'machinebuild="{model}"', f"machinebuild={model}") for x in info)
+		if not matches or not isfile("/usr/bin/enigma2") or not isfile("/sbin/init") or not stat("/usr/bin/enigma2").st_mode & 0o111:
+			raise ValueError(f"The root filesystem is not a bootable {model} Enigma2 image.")
 
 
 def exchangeSlots(stage, target):
@@ -136,21 +137,21 @@ def writeKernel(device, data):
 		raise OSError("The shared kernel did not pass read-back verification.")
 
 
-def restoreSlot(path, slot, progress):
-	if slot not in SLOTS or not slotLayout():
+def restoreSlot(path, slot, progress, model="gtxcombo", compatible=b"gtmedia,gtx-combo", checkLayout=slotLayout):
+	if slot not in SLOTS or not checkLayout():
 		raise ValueError("The selected internal Enigma2 slot is unavailable.")
-	with open(plain(path), "rb") as source, ZipFile(source) as archive, slotMount(writable=True) as directory:
+	with open(plain(path), "rb") as source, ZipFile(source) as archive, slotMount(writable=True, parent="/run" if model == "gtcombo" else "/mnt") as directory:
 		target = join(directory, f"linuxrootfs{slot}")
 		if not isdir(target) or islink(target):
 			raise ValueError("The selected slot directory is unavailable.")
 		progress(f"Checking the image for slot {slot}")
-		kernel = readKernel(archive, slotMembers(archive)[0])
+		kernel = readKernel(archive, slotMembers(archive, model)[0], compatible)
 		with TemporaryDirectory(dir=directory, prefix=".orm-slot-") as stage:
 			progress(f"Unpacking the root filesystem for slot {slot}")
 			fd = source.fileno()
-			result = run((executable, abspath(__file__), f"/proc/self/fd/{fd}", stage), pass_fds=(fd,), capture_output=True, text=True)
+			result = run((executable, abspath(__file__), f"/proc/self/fd/{fd}", stage, model), pass_fds=(fd,), capture_output=True, text=True)
 			if result.returncode:
-				raise ValueError(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not unpack the GTX root filesystem.")
+				raise ValueError(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not unpack the root filesystem.")
 			sync()
 			if slot == 1:
 				with open(KERNEL_DEVICE, "r+b", buffering=0) as device:

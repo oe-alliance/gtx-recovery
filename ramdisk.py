@@ -54,11 +54,12 @@ class Ramdisk:
 				else:
 					raise FileNotFoundError(f"{name} requires {library}")
 
-	def common(self):
+	def common(self, ethernetFirmware=True):
 		for name in ("bin/busybox.nosuid", "lib/ld-linux-aarch64.so.1", "sbin/blkid.util-linux"):
 			self.install(name)
-		for chip in ("8153a-2", "8153a-3", "8153a-4", "8153b-2", "8153c-1"):
-			self.install(f"lib/firmware/rtl_nic/rtl{chip}.fw")
+		if ethernetFirmware:
+			for chip in ("8153a-2", "8153a-3", "8153a-4", "8153b-2", "8153c-1"):
+				self.install(f"lib/firmware/rtl_nic/rtl{chip}.fw")
 		self.entries["sbin/blkid"] = (S_IFLNK | 0o777, b"blkid.util-linux")
 		applets = ("busybox", "sh", "awk", "cat", "chmod", "cp", "cut", "date", "dd", "echo", "grep", "head", "hostname", "ifconfig", "ip", "kill", "mkdir", "mount", "mv", "readlink", "rm", "seq", "sha256sum", "sleep", "sync", "umount", "uname")
 		for name in applets:
