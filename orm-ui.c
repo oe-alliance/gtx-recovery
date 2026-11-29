@@ -6,8 +6,14 @@
 
 static struct ui_context display;
 #ifdef GT_COMBO_C20
-static const char *const sections[] = {"Back up eMMC", "Restore backup", "Prepare SD storage", "System information", "Power", "SD boot order", "Install Enigma2", "Multiboot"};
-static const char *const icons[] = {UI_ICON_BACKUP, UI_ICON_RESET, UI_ICON_BACKUP, UI_ICON_REPORT, UI_ICON_RESTART, UI_ICON_SLOT, UI_ICON_FLASH, UI_ICON_SLOT};
+static const char *const sections[] = {
+	"Back up eMMC", "Restore backup", "Install Enigma2", "SD boot order",
+	"Prepare SD storage", "Multiboot", "System information", "Power"
+};
+static const char *const icons[] = {
+	UI_ICON_BACKUP, UI_ICON_RESET, UI_ICON_FLASH, UI_ICON_SLOT,
+	UI_ICON_BACKUP, UI_ICON_SLOT, UI_ICON_REPORT, UI_ICON_RESTART
+};
 #define RECEIVER_NAME "GTMedia GT Combo C20"
 #else
 static const char *const sections[] = {

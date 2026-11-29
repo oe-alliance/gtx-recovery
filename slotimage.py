@@ -23,6 +23,10 @@ def slotMembers(archive, model="gtxcombo"):
 	files = [x.filename for x in archive.infolist() if not x.is_dir()]
 	if len(files) == 1 and files[0].lower().endswith(".img"):
 		return None
+	if model == "gtcombo" and len(files) == 2:
+		image, checksum = sorted(files)
+		if image.lower().endswith(".img") and checksum == image + ".sha256":
+			return None
 	payload = sorted(x for x in files if basename(x) in ("kernel.bin", "rootfs.tar.bz2"))
 	for prefix in (f"{model}/", ""):
 		kernel, root = (f"{prefix}kernel.bin", f"{prefix}rootfs.tar.bz2")

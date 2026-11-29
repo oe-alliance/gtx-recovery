@@ -1,10 +1,8 @@
 from gzip import compress
-from json import dump
-from os.path import getsize, join
+from os.path import join
 from sys import argv
 from bootimage import bootImage
-from emmcinstall import imageDigest, imageExtents, partitionTables
-from imageparts import checksum, readFile
+from imageparts import readFile
 from ramdisk import Ramdisk, archive
 
 
@@ -23,24 +21,9 @@ class C20Images:
 		with open(join(output, "gtcombo-internal-orm.img"), "wb") as target:
 			target.write(data)
 
-	@staticmethod
-	def plan(image, output):
-		plan = {"board": "gtcombo", "size": getsize(image), "sha256": checksum(image), "parts": {}}
-		with open(image, "rb") as source:
-			plan["head"] = source.read(34 * 512).hex()
-			source.seek(-33 * 512, 2)
-			plan["tail"] = source.read().hex()
-			for name, start, count in imageExtents(plan):
-				plan["parts"][name] = imageDigest(source, start * 512, count * 512)
-		partitionTables(plan, plan["size"])
-		with open(output, "w", encoding="ascii") as target:
-			dump(plan, target, separators=(",", ":"))
-
 
 if __name__ == "__main__":
 	if argv[1] == "recovery":
 		C20Images.recovery(*argv[2:])
-	elif argv[1] == "plan":
-		C20Images.plan(*argv[2:])
 	else:
-		raise SystemExit("Expected recovery or plan.")
+		raise SystemExit("Expected recovery.")

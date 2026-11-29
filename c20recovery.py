@@ -16,7 +16,7 @@ from bootenv import commitEnv
 from c20bootorder import C20BootOrder
 from c20install import C20Install
 from recovery import RecoveryMenu
-from rescueimage import downloadInstallArchive, openInstallSource, rescueImageUrl
+from rescueimage import downloadInstallArchive, rescueImageUrl
 from slotimage import SLOTS, restoreSlot, slotMembers, slotMount
 from storage import backupSources, backupSpace, digest, plain, removeOrmRequest, restoreVerifiedDevices, textFile, verifyBackupFiles, writeBackup
 
@@ -26,12 +26,12 @@ FOLDER = "gtcombo-backups"
 SECTIONS = (
 	("Back up eMMC", "Save the complete internal eMMC user area and both hardware boot areas. Each backup segment is read back and verified."),
 	("Restore backup", "Verify or restore a complete backup of this receiver, or compare its two hardware boot areas."),
-	("Prepare SD storage", "Use spare space after the two recovery partitions for a FAT32 backup partition."),
-	("System information", "Show the Ethernet IPv4 address, time synchronisation and backup storage information."),
-	("Power", "Restart or power off the receiver."),
-	("SD boot order", "Choose whether a normal cold start tries the C20 SD card first."),
 	("Install Enigma2", "Install Enigma2 on internal eMMC or select a slot for a C20 flash or backup ZIP."),
-	("Multiboot", "Choose the internal boot slot or start recovery from the boot menu.")
+	("SD boot order", "Choose whether a normal cold start tries the C20 SD card first."),
+	("Prepare SD storage", "Use spare space after the two recovery partitions for a FAT32 backup partition."),
+	("Multiboot", "Choose the internal boot slot or start recovery from the boot menu."),
+	("System information", "Show the Ethernet IPv4 address, time synchronisation and backup storage information."),
+	("Power", "Restart or power off the receiver.")
 )
 
 
@@ -182,8 +182,8 @@ class C20Menu(RecoveryMenu):
 	def homeSections(self):
 		sections = list(SECTIONS)
 		if C20Install.installed():
-			sections[5] = ("SD boot locked on", "Recovery SD has priority so you can recover an unbootable internal system.")
-			sections[7] = ("Multiboot locked on", "Choose an internal slot. The boot menu stays enabled while Enigma2 is installed.")
+			sections[3] = ("SD boot locked on", "Recovery SD has priority so you can recover an unbootable internal system.")
+			sections[5] = ("Multiboot locked on", "Choose an internal slot. The boot menu stays enabled while Enigma2 is installed.")
 		return sections
 
 	@staticmethod
@@ -330,10 +330,9 @@ class C20Menu(RecoveryMenu):
 					return
 		if not card:
 			raise ValueError("Boot from your recovery SD for a complete eMMC installation.")
-		plan = C20Install.plan(bootMount)
+		with sourceMount() as medium:
+			plan = self.runTask(C20Install.checkImage, plain(join(medium, filename)), bootMount)
 		C20Install.receiver(internalStorage(), plan)
-		with sourceMount() as medium, openInstallSource(plain(join(medium, filename)), plan["size"]) as image:
-			self.runTask(C20Install.verifySource, image, plan)
 		if self.choose("Erase internal storage?", ["Cancel", "Erase and install Enigma2"], f"{filename}\nAndroid, its apps, settings and files, and any existing Enigma2 slots will be erased. This receiver's factory data will be saved on the recovery SD first.") == 1:
 			self.runTask(C20Install.install, internalStorage, sourceMount, filename, bootMount, plan)
 			self.choose("Enigma2 installed", ["Back"], "The written data was read back. Power off, remove the SD card and start the receiver to open the internal boot menu.")
@@ -410,27 +409,27 @@ class C20Menu(RecoveryMenu):
 		self.choose("Restore verified", ["Back"], "The restored data was read back from this eMMC. Power off before using the restored system.")
 
 	def operation(self):
-		if self.section == 3:
+		if self.section == 6:
 			self.showSystemInfo()
 			return
-		if self.section == 4:
+		if self.section == 7:
 			action = self.choose("Power", ["Back", "Restart", "Power off"])
 			if action in (1, 2):
 				sync()
 				run(["reboot" if action == 1 else "poweroff", "-f"], check=True)
 			return
 		card, cid, devices, sizes, layout = internalStorage()
-		if self.section == 6:
+		if self.section == 2:
 			self.enigmaImage()
 			return
-		if self.section == 7:
+		if self.section == 5:
 			self.slotMenu()
 			return
-		if self.section == 5:
+		if self.section == 3:
 			self.bootOrder(card, cid, devices, layout)
 			return
 		required = backupSpace(sizes)
-		if self.section == 2:
+		if self.section == 4:
 			if not card:
 				raise ValueError("Boot the C20 recovery SD to prepare its free space.")
 			if self.choose("Prepare SD backup storage?", ["Cancel", "Create backup partition"], "Create a FAT32 data partition in unused space after this recovery image. You can also use an existing USB data drive.") == 1:
