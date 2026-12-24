@@ -9,7 +9,7 @@ from shutil import disk_usage
 from struct import pack_into, unpack_from
 from tempfile import NamedTemporaryFile
 from zlib import crc32
-from bootenv import EMMC_BOOT, ENV_SIZE, USB_BOOT, decodeEnv, encodeEnv, makeEnv
+from bootenv import CHAIN_BOOT, EMMC_BOOT, ENV_SIZE, USB_BOOT, chainEnv, decodeEnv, encodeEnv, makeEnv
 from rescueimage import openInstallSource
 from storage import BOOT_AREAS, BUFFER, checkBootMedium, copyBytes, digest, hasFactoryLoader, plain, posix_fadvise, targetBoard, textFile, usbMount, usbPartitions, usbProperty
 
@@ -50,13 +50,13 @@ def installEnvironment(before, overlay):
 	if updates != {b"gtx_emmc": EMMC_BOOT, b"gtx_usb": USB_BOOT, b"bootcmd": b"run gtx_usb;run gtx_emmc"}:
 		raise ValueError("Invalid GTX boot environment template.")
 	values = decodeEnv(before)
-	if all(values.get(key) == value for key, value in updates.items()):
+	if values.get(b"bootcmd") == CHAIN_BOOT and all(values.get(b"gtx_bootcmd" if key == b"bootcmd" else key) == value for key, value in updates.items()):
 		return before
 	values = decodeEnv(makeEnv(before, True, False, menu=False))
 	if values.get(b"loadaddr") != b"1080000":
 		raise ValueError("Unexpected internal boot configuration.")
 	values.update(updates)
-	return encodeEnv(values)
+	return encodeEnv(chainEnv(values))
 
 
 def checkReceiver(plan):

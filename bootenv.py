@@ -40,6 +40,14 @@ ATV_BOOT = (
 	"bootm ${loadaddr}; fi; fi"
 ).encode()
 MENU_PREFIX = b"run gtx_menu;"
+# The factory boot loader starts the newer U-Boot that gtx-uboot keeps at the end
+# of the env partition, if its CRC32 matches. That U-Boot starts from USB, or
+# returns, and the factory boot loader starts the internal system without USB.
+# Otherwise the factory boot loader runs gtx_bootcmd itself.
+CHAIN_BOOT = b"store read env 0x01000000 0x5ff000 0x200004; if crc32 0x01000000 0x200000 0x00f00000 && cmp.l 0x00f00000 0x01200000 1; then go 0x01000000; run gtx_internal; fi; run gtx_bootcmd"
+# Chain commands written by earlier versions, still recognised and replaced.
+OLD_CHAIN_BOOTS = (b"store read env 0x01000000 0x5ff000 0x200004; if crc32 0x01000000 0x200000 0x00f00000 && cmp.l 0x00f00000 0x01200000 1; then go 0x01000000; fi; run gtx_bootcmd",)
+CHAIN_BOOTS = (CHAIN_BOOT,) + OLD_CHAIN_BOOTS
 MENU_USB_FALLBACK = b'if test "x${gtxmenuinternal}" != x1; then run gtx_usb; fi;'
 # Partition 1 is the proposed FAT boot partition on a GTX Enigma2 GPT disk.
 # The factory Android disk has no FAT STARTUP there. Pick one source for both
@@ -83,8 +91,23 @@ def decodeEnv(raw):
 	return values
 
 
+def bootCommand(values):
+	return values.get(b"gtx_bootcmd", b"") if values.get(b"bootcmd") in CHAIN_BOOTS else values.get(b"bootcmd", b"")
+
+
+def chainEnv(values):
+	values[b"gtx_bootcmd"] = values[b"bootcmd"]
+	values[b"gtx_internal"] = values[b"bootcmd"].rpartition(b";")[2]
+	values[b"bootcmd"] = CHAIN_BOOT
+	return values
+
+
 def makeEnv(raw, usb, atv, menu=None):
 	values = decodeEnv(raw)
+	if values.get(b"bootcmd") in CHAIN_BOOTS:
+		values[b"bootcmd"] = values.get(b"gtx_bootcmd", b"")
+	elif b"gtx_bootcmd" in values:
+		raise ValueError("Conflicting GTX boot variables found.")
 	current = values.get(b"bootcmd", b"")
 	if b"gtx_emmc" in values:
 		if atv or current not in (b"run gtx_usb;run gtx_emmc", b"run gtx_emmc") or values[b"gtx_emmc"] not in (EMMC_BOOT, EMMC_DIRECT) or values.get(b"gtx_usb") not in (None, USB_BOOT):
@@ -96,7 +119,7 @@ def makeEnv(raw, usb, atv, menu=None):
 		if menu is not None:
 			values[b"gtx_emmc"] = EMMC_BOOT if menu else EMMC_DIRECT
 		values[b"bootcmd"] = b"run gtx_usb;run gtx_emmc" if usb else b"run gtx_emmc"
-		return encodeEnv(values)
+		return encodeEnv(chainEnv(values))
 	hadMenu = current.startswith(MENU_PREFIX)
 	base = current.removeprefix(MENU_PREFIX)
 	if hadMenu and base.startswith(MENU_USB_FALLBACK):
@@ -123,7 +146,11 @@ def makeEnv(raw, usb, atv, menu=None):
 	usbCommand = MENU_USB_FALLBACK if menu else b"run gtx_usb;"
 	internalCommand = b"run gtx_atv" if atv else b"run gtx_stock" if usb else STOCK
 	values[b"bootcmd"] = (MENU_PREFIX if menu else b"") + (usbCommand if usb else b"") + internalCommand
-	return encodeEnv(values)
+	if values[b"bootcmd"] == STOCK:
+		values.pop(b"gtx_bootcmd", None)
+		values.pop(b"gtx_internal", None)
+		return encodeEnv(values)
+	return encodeEnv(chainEnv(values))
 
 
 def encodeEnv(values):

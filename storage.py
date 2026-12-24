@@ -11,7 +11,7 @@ from struct import pack, unpack_from
 from subprocess import run
 from tempfile import NamedTemporaryFile
 from time import monotonic
-from bootenv import EMMC_BOOT, ENV_SIZE, MENU_PREFIX, commitEnv, decodeEnv, makeEnv
+from bootenv import EMMC_BOOT, ENV_SIZE, MENU_PREFIX, bootCommand, commitEnv, decodeEnv, makeEnv
 
 try:
 	from os import POSIX_FADV_DONTNEED, posix_fadvise
@@ -323,14 +323,14 @@ def currentEnv():
 
 
 def bootFlags(settings):
-	command = settings.get(b"bootcmd", b"")
+	command = bootCommand(settings)
 	usb = b"gtx_usb" in settings and b"run gtx_usb" in command
 	menu = settings[b"gtx_emmc"] == EMMC_BOOT if b"gtx_emmc" in settings else command.startswith(MENU_PREFIX)
 	return usb, menu
 
 
 def internalEnigma2(settings):
-	if b"gtx_emmc" in settings or settings.get(b"bootcmd", b"").endswith(b"run gtx_atv"):
+	if b"gtx_emmc" in settings or bootCommand(settings).endswith(b"run gtx_atv"):
 		return True
 	for device, name in (("mmcblk0p9", "linuxkernel"), ("mmcblk0p10", "rootfs")):
 		try:

@@ -93,6 +93,8 @@ for dir in dev proc sys; do
     mount -o move "/$dir" "/newroot/$dir" || exit 1
 done
 /bin/busybox chroot /newroot /usr/sbin/gtx-hdmimode --start >/newroot/dev/ttyS0 2>&1 || :
+# The eMMC is still writable here: let slot 1 update the U-Boot in the env partition.
+[ -x /newroot/usr/sbin/gtx-uboot-install ] && /bin/busybox chroot /newroot /usr/sbin/gtx-uboot-install >/newroot/dev/ttyS0 2>&1 || :
 if [ "$internal" != 1 ] && [ -b /newroot/dev/mmcblk0 ]; then
     /bin/busybox chroot /newroot /usr/bin/python3 -c 'from fcntl import ioctl; from struct import pack; disk = open("/dev/mmcblk0", "rb"); ioctl(disk, 0x125d, pack("i", 1))' || exit 1
 fi
