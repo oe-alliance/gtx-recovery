@@ -1,9 +1,7 @@
 from os import fsync
-from struct import pack, unpack_from
-from zlib import crc32
+from gtxuboot import ENV_SIZE, chainEnv, decodeEnv, encodeEnv, unchainEnv
 
 
-ENV_SIZE = 65536
 STOCK = b"ddr_auto_fast_boot_check 6 0 0 50;run storeboot"
 EMMC_BOOT = b"setenv gtxdirect; setenv gtxmenuif mmc; setenv gtxmenudev 1:1; if fatload mmc 1:1 06000000 gtx/bootmenu.scr; then autoscr 06000000; fi"
 EMMC_DIRECT = EMMC_BOOT.replace(b"setenv gtxdirect;", b"setenv gtxdirect 1;", 1)
@@ -40,14 +38,6 @@ ATV_BOOT = (
 	"bootm ${loadaddr}; fi; fi"
 ).encode()
 MENU_PREFIX = b"run gtx_menu;"
-# The factory boot loader starts the newer U-Boot that gtx-uboot keeps at the end
-# of the env partition, if its CRC32 matches. That U-Boot starts from USB, or
-# returns, and the factory boot loader starts the internal system without USB.
-# Otherwise the factory boot loader runs gtx_bootcmd itself.
-CHAIN_BOOT = b"store read env 0x01000000 0x5ff000 0x200004; if crc32 0x01000000 0x200000 0x00f00000 && cmp.l 0x00f00000 0x01200000 1; then go 0x01000000; run gtx_internal; fi; run gtx_bootcmd"
-# Chain commands written by earlier versions, still recognised and replaced.
-OLD_CHAIN_BOOTS = (b"store read env 0x01000000 0x5ff000 0x200004; if crc32 0x01000000 0x200000 0x00f00000 && cmp.l 0x00f00000 0x01200000 1; then go 0x01000000; fi; run gtx_bootcmd",)
-CHAIN_BOOTS = (CHAIN_BOOT,) + OLD_CHAIN_BOOTS
 MENU_USB_FALLBACK = b'if test "x${gtxmenuinternal}" != x1; then run gtx_usb; fi;'
 # Partition 1 is the proposed FAT boot partition on a GTX Enigma2 GPT disk.
 # The factory Android disk has no FAT STARTUP there. Pick one source for both
@@ -76,38 +66,8 @@ MENU_BOOT = MENU_BOOT_V13.replace(
 ).replace(b'done; fi; fi;', b'fi; done; fi; fi;').replace(b'${loadaddr}', b'06000000')
 
 
-def decodeEnv(raw):
-	if len(raw) != ENV_SIZE or unpack_from("<I", raw)[0] != crc32(raw[4:]):
-		raise ValueError("Unsupported U-Boot environment or invalid CRC.")
-	body, end, padding = raw[4:].partition(b"\0\0")
-	if not end or any(padding):
-		raise ValueError("Unsupported U-Boot environment padding.")
-	values = {}
-	for item in body.split(b"\0"):
-		key, sep, value = item.partition(b"=")
-		if not sep or not key or key in values:
-			raise ValueError("Invalid U-Boot environment entry.")
-		values[key] = value
-	return values
-
-
-def bootCommand(values):
-	return values.get(b"gtx_bootcmd", b"") if values.get(b"bootcmd") in CHAIN_BOOTS else values.get(b"bootcmd", b"")
-
-
-def chainEnv(values):
-	values[b"gtx_bootcmd"] = values[b"bootcmd"]
-	values[b"gtx_internal"] = values[b"bootcmd"].rpartition(b";")[2]
-	values[b"bootcmd"] = CHAIN_BOOT
-	return values
-
-
 def makeEnv(raw, usb, atv, menu=None):
-	values = decodeEnv(raw)
-	if values.get(b"bootcmd") in CHAIN_BOOTS:
-		values[b"bootcmd"] = values.get(b"gtx_bootcmd", b"")
-	elif b"gtx_bootcmd" in values:
-		raise ValueError("Conflicting GTX boot variables found.")
+	values = unchainEnv(decodeEnv(raw))
 	current = values.get(b"bootcmd", b"")
 	if b"gtx_emmc" in values:
 		if atv or current not in (b"run gtx_usb;run gtx_emmc", b"run gtx_emmc") or values[b"gtx_emmc"] not in (EMMC_BOOT, EMMC_DIRECT) or values.get(b"gtx_usb") not in (None, USB_BOOT):
@@ -146,19 +106,7 @@ def makeEnv(raw, usb, atv, menu=None):
 	usbCommand = MENU_USB_FALLBACK if menu else b"run gtx_usb;"
 	internalCommand = b"run gtx_atv" if atv else b"run gtx_stock" if usb else STOCK
 	values[b"bootcmd"] = (MENU_PREFIX if menu else b"") + (usbCommand if usb else b"") + internalCommand
-	if values[b"bootcmd"] == STOCK:
-		values.pop(b"gtx_bootcmd", None)
-		values.pop(b"gtx_internal", None)
-		return encodeEnv(values)
 	return encodeEnv(chainEnv(values))
-
-
-def encodeEnv(values):
-	body = b"\0".join(key + b"=" + value for key, value in values.items()) + b"\0\0"
-	if len(body) > ENV_SIZE - 4:
-		raise ValueError("U-Boot environment is full.")
-	body = body.ljust(ENV_SIZE - 4, b"\0")
-	return pack("<I", crc32(body)) + body
 
 
 def commitEnv(path, before, after):

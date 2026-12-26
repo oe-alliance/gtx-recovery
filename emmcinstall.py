@@ -9,7 +9,8 @@ from shutil import disk_usage
 from struct import pack_into, unpack_from
 from tempfile import NamedTemporaryFile
 from zlib import crc32
-from bootenv import CHAIN_BOOT, EMMC_BOOT, ENV_SIZE, USB_BOOT, chainEnv, decodeEnv, encodeEnv, makeEnv
+from bootenv import EMMC_BOOT, ENV_SIZE, USB_BOOT, decodeEnv, encodeEnv, makeEnv
+from gtxuboot import chainEnv, unchainEnv
 from rescueimage import openInstallSource
 from storage import BOOT_AREAS, BUFFER, checkBootMedium, copyBytes, digest, hasFactoryLoader, plain, posix_fadvise, targetBoard, textFile, usbMount, usbPartitions, usbProperty
 
@@ -50,9 +51,10 @@ def installEnvironment(before, overlay):
 	if updates != {b"gtx_emmc": EMMC_BOOT, b"gtx_usb": USB_BOOT, b"bootcmd": b"run gtx_usb;run gtx_emmc"}:
 		raise ValueError("Invalid GTX boot environment template.")
 	values = decodeEnv(before)
-	if values.get(b"bootcmd") == CHAIN_BOOT and all(values.get(b"gtx_bootcmd" if key == b"bootcmd" else key) == value for key, value in updates.items()):
+	plain = unchainEnv(dict(values))
+	if all(plain.get(key) == value for key, value in updates.items()) and chainEnv(plain) == values:
 		return before
-	values = decodeEnv(makeEnv(before, True, False, menu=False))
+	values = unchainEnv(decodeEnv(makeEnv(before, True, False, menu=False)))
 	if values.get(b"loadaddr") != b"1080000":
 		raise ValueError("Unexpected internal boot configuration.")
 	values.update(updates)

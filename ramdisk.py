@@ -89,7 +89,7 @@ class Ramdisk:
 		self.script("init", "init.sh")
 		self.script("sbin/gtx-rescue-network", "recovery-network.sh")
 		self.script("usr/bin/gtx-recovery", "recovery.py")
-		for name in ("backupspace", "bootenv", "emmcinstall", "rawkernel", "rescueimage", "slotimage", "storage"):
+		for name in ("backupspace", "bootenv", "emmcinstall", "gtxuboot", "rawkernel", "rescueimage", "slotimage", "storage"):
 			self.script(join("usr/bin", f"{name}.py"), f"{name}.py")
 
 

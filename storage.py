@@ -11,7 +11,8 @@ from struct import pack, unpack_from
 from subprocess import run
 from tempfile import NamedTemporaryFile
 from time import monotonic
-from bootenv import EMMC_BOOT, ENV_SIZE, MENU_PREFIX, bootCommand, commitEnv, decodeEnv, makeEnv
+from bootenv import EMMC_BOOT, ENV_SIZE, MENU_PREFIX, commitEnv, decodeEnv, makeEnv
+from gtxuboot import bootCommand
 
 try:
 	from os import POSIX_FADV_DONTNEED, posix_fadvise
